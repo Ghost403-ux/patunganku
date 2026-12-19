@@ -1,0 +1,22 @@
+{
+  "name": "patunganku",
+  "version": "1.0.0",
+  "description": "Transparent group savings (patungan/arisan) on Stellar testnet",
+  "main": "index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "demo": "node scripts/demo.mjs",
+    "verify": "node scripts/verify.mjs",
+    "test": "node --test",
+    "serve": "python3 -m http.server 8080"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "type": "module"
+}

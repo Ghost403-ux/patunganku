@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PatunganKu — transparent group savings on Stellar</title>
+<style>
+:root{--bg:#0b1020;--card:#151b33;--ink:#eef1ff;--mut:#9aa6c7;--acc:#ffb020;--acc2:#2ee6a8;--line:#26305a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#24306b,var(--bg));color:var(--ink)}
+.wrap{max-width:960px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:clamp(30px,6vw,52px);margin:8px 0 6px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);max-width:640px;line-height:1.55}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--acc2);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap}input{flex:1;min-width:240px;background:#0d1330;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;font-family:ui-monospace,monospace;font-size:13px}
+button{background:var(--acc);border:0;border-radius:12px;padding:12px 20px;font-weight:700;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:14px}
+.stat{background:#0d1330;border:1px solid var(--line);border-radius:14px;padding:14px}.stat b{font-size:24px;display:block}.stat small{color:var(--mut)}
+.bar{height:16px;background:#0d1330;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:14px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));width:0;transition:width .6s}
+table{width:100%;border-collapse:collapse;margin-top:10px}td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+a{color:var(--acc2)} .mut{color:var(--mut)} code{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}
+.err{color:#ff7a7a}.how li{margin:7px 0;color:var(--mut);line-height:1.5}.how b{color:var(--ink)}
+</style></head><body><div class="wrap">
+<span class="badge">Stellar testnet · live data from Horizon</span>
+<h1>Patungan<span>Ku</span></h1>
+<p class="sub">Indonesia runs on <b>patungan</b> — friends pooling money for a trip, a gift, a warung tab, an arisan round. PatunganKu makes every contribution and payout public and verifiable on Stellar: no spreadsheet, no "trust me bro", just a pool account anyone can audit.</p>
+
+<div class="card">
+<label class="mut" for="pool">Pool account (testnet)</label>
+<div class="row" style="margin-top:8px"><input id="pool" spellcheck="false"><button id="load">Load pool</button></div>
+<p class="mut" id="status">Loading demo pool…</p>
+<div class="bar"><i id="bar"></i></div>
+<div class="grid">
+<div class="stat"><small>Contributed</small><b id="contributed">—</b></div>
+<div class="stat"><small>Goal</small><b id="goal">—</b></div>
+<div class="stat"><small>Members</small><b id="members">—</b></div>
+<div class="stat"><small>Paid out</small><b id="paidout">—</b></div>
+</div>
+<h3>Members</h3><div id="leaderboard" class="mut">—</div>
+<h3>Transactions</h3><div id="txs" class="mut">—</div>
+</div>
+
+<div class="card how"><h3>How it works</h3><ol>
+<li><b>Create a pool</b> — one Stellar account per patungan, with a goal.</li>
+<li><b>Members contribute</b> XLM (or any Stellar asset) with memo <code>PATUNGAN:&lt;poolId&gt;</code> from any wallet.</li>
+<li><b>Everyone watches</b> this page: contributions, progress and members are read live from Horizon.</li>
+<li><b>Payout</b> goes out with memo <code>PAYOUT:&lt;poolId&gt;</code> — the pot, the winner and the tx hash are public forever.</li>
+</ol><p class="mut">Roadmap: Soroban escrow so payout needs member multisig approval, stablecoin pools (USDC), and WhatsApp share links for the group chat.</p></div>
+</div>
+<script type="module">
+import { summarize, validateAccountId, HORIZON, EXPLORER_TX, EXPLORER_ACCT, short, fmtXlm } from "./lib.mjs";
+const $ = (id) => document.getElementById(id);
+let goal = 100;
+async function fetchPool(pool) {
+  if (!validateAccountId(pool)) throw new Error("That is not a valid Stellar account ID (starts with G, 56 chars).");
+  const txRes = await fetch(`${HORIZON}/accounts/${pool}/transactions?limit=50&order=desc`);
+  if (!txRes.ok) throw new Error(`Horizon ${txRes.status} — account not found on testnet?`);
+  const txs = (await txRes.json())._embedded.records;
+  const records = [];
+  for (const tx of txs) {
+    const ops = await (await fetch(`${HORIZON}/transactions/${tx.hash}/operations?limit=10`)).json();
+    for (const op of ops._embedded.records) records.push({ ...op, memo: tx.memo || "", transaction_hash: tx.hash, created_at: tx.created_at });
+  }
+  return summarize(records, pool, goal);
+}
+async function render() {
+  const pool = $("pool").value.trim();
+  $("status").textContent = "Reading Horizon testnet…"; $("status").className = "mut";
+  try {
+    const s = await fetchPool(pool);
+    $("contributed").textContent = fmtXlm(s.contributed);
+    $("goal").textContent = fmtXlm(s.goal);
+    $("members").textContent = s.memberCount;
+    $("paidout").textContent = fmtXlm(s.paidOut);
+    $("bar").style.width = s.progressPct + "%";
+    $("status").innerHTML = `Pool <a href="${EXPLORER_ACCT(pool)}" target="_blank" rel="noreferrer">${short(pool)}</a> · ${s.progressPct.toFixed(0)}% of goal · ${fmtXlm(s.balanceInPool)} still in pool`;
+    $("leaderboard").innerHTML = s.leaderboard.length
+      ? `<table><tr><th>Member</th><th>Contributed</th><th>Payments</th></tr>${s.leaderboard.map(m =>
+        `<tr><td><a href="${EXPLORER_ACCT(m.account)}" target="_blank" rel="noreferrer">${short(m.account)}</a></td><td>${fmtXlm(m.total)}</td><td>${m.count}</td></tr>`).join("")}</table>`
+      : "No PATUNGAN contributions yet.";
+    const all = [...s.contributions.map(c => ({...c, kind:"Contribution"})), ...s.payouts.map(p => ({...p, kind:"Payout"}))]
+      .sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+    $("txs").innerHTML = all.length
+      ? `<table><tr><th>Type</th><th>Amount</th><th>Memo</th><th>Tx</th></tr>${all.map(t =>
+        `<tr><td>${t.kind}</td><td>${fmtXlm(t.amount)}</td><td><code>${t.memo}</code></td><td><a href="${EXPLORER_TX(t.transaction_hash)}" target="_blank" rel="noreferrer">${t.transaction_hash.slice(0,8)}…</a></td></tr>`).join("")}</table>`
+      : "No transactions yet.";
+  } catch (e) { $("status").textContent = e.message; $("status").className = "err"; }
+}
+$("load").addEventListener("click", render);
+try {
+  const d = await (await fetch("./deployment.json")).json();
+  goal = d.goalXlm || 100; $("pool").value = d.poolAccount;
+} catch { $("status").textContent = "Paste a testnet pool account to begin."; }
+render();
+</script></body></html>
